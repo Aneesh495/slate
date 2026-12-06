@@ -114,12 +114,17 @@ class SlateClient:
                 res_body = resp.read().decode("utf-8")
                 return json.loads(res_body)
         except urllib.error.HTTPError as e:
-            err_msg = e.read().decode("utf-8")
+            err_msg = e.read().decode("utf-8", errors="replace")
             try:
                 err_json = json.loads(err_msg)
-                raise SlateError(err_json.get("error", f"HTTP {e.code}: {e.reason}"))
-            except Exception:
-                raise SlateError(f"HTTP {e.code}: {err_msg}")
+            except json.JSONDecodeError:
+                err_json = None
+
+            if isinstance(err_json, dict):
+                message = err_json.get("error", f"HTTP {e.code}: {e.reason}")
+            else:
+                message = f"HTTP {e.code}: {err_msg}"
+            raise SlateError(message) from e
         except Exception as e:
             raise SlateError(f"Failed to connect to Slate server at {self.endpoint}: {e}")
 
