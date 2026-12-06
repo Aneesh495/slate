@@ -1,5 +1,9 @@
+import io
 import unittest
-from slate.client import QueryResult, SlateError
+from unittest.mock import patch
+from urllib.error import HTTPError
+
+from slate.client import QueryResult, SlateClient, SlateError
 
 class TestQueryResult(unittest.TestCase):
     def test_query_result_formatting_and_dict(self):
@@ -27,6 +31,27 @@ class TestQueryResult(unittest.TestCase):
     def test_slate_error_exception(self):
         with self.assertRaises(SlateError):
             raise SlateError("Table not found")
+
+class TestSlateHttpErrors(unittest.TestCase):
+    def assert_query_error(self, body, message):
+        response = HTTPError(
+            "http://127.0.0.1:8080/v1/query", 400, "Bad Request", {},
+            io.BytesIO(body),
+        )
+        with patch("slate.client.urllib.request.urlopen", side_effect=response):
+            with self.assertRaises(SlateError) as raised:
+                SlateClient().query("SELECT missing")
+        self.assertEqual(str(raised.exception), message)
+
+    def test_query_uses_structured_error_message(self):
+        self.assert_query_error(b'{"error":"Unknown column"}', "Unknown column")
+
+    def test_query_falls_back_to_http_reason_when_error_field_is_missing(self):
+        self.assert_query_error(b'{"detail":"Missing error field"}', "HTTP 400: Bad Request")
+
+    def test_query_preserves_unstructured_response(self):
+        self.assert_query_error(b'Bad gateway body', "HTTP 400: Bad gateway body")
+
 
 if __name__ == "__main__":
     unittest.main()
