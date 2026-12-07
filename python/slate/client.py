@@ -100,6 +100,16 @@ class Transaction:
             self.commit()
 
 
+def _decode_response(data: bytes) -> Dict[str, Any]:
+    try:
+        result = json.loads(data.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise SlateError("Invalid Slate response: expected UTF-8 JSON") from exc
+    if not isinstance(result, dict):
+        raise SlateError("Invalid Slate response: expected a JSON object")
+    return result
+
+
 class SlateClient:
     """Official HTTP and IPC client for the Slate HTAP database engine."""
     def __init__(self, endpoint: str = "http://127.0.0.1:8080"):
@@ -111,8 +121,7 @@ class SlateClient:
         req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"})
         try:
             with urllib.request.urlopen(req, timeout=30) as resp:
-                res_body = resp.read().decode("utf-8")
-                return json.loads(res_body)
+                return _decode_response(resp.read())
         except urllib.error.HTTPError as e:
             err_msg = e.read().decode("utf-8", errors="replace")
             try:
@@ -125,6 +134,8 @@ class SlateClient:
             else:
                 message = f"HTTP {e.code}: {err_msg}"
             raise SlateError(message) from e
+        except SlateError:
+            raise
         except Exception as e:
             raise SlateError(f"Failed to connect to Slate server at {self.endpoint}: {e}")
 
@@ -133,8 +144,9 @@ class SlateClient:
         req = urllib.request.Request(url, headers={"Accept": "application/json"})
         try:
             with urllib.request.urlopen(req, timeout=30) as resp:
-                res_body = resp.read().decode("utf-8")
-                return json.loads(res_body)
+                return _decode_response(resp.read())
+        except SlateError:
+            raise
         except Exception as e:
             raise SlateError(f"Failed to connect to Slate server: {e}")
 
