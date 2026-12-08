@@ -110,6 +110,20 @@ def _decode_response(data: bytes) -> Dict[str, Any]:
     return result
 
 
+def _http_error(error: urllib.error.HTTPError) -> SlateError:
+    raw = error.read().decode("utf-8", errors="replace")
+    try:
+        body = json.loads(raw)
+    except json.JSONDecodeError:
+        body = None
+    if isinstance(body, dict):
+        message = body.get("error")
+        if isinstance(message, str) and message.strip():
+            return SlateError(message)
+        return SlateError(f"HTTP {error.code}: {error.reason}")
+    return SlateError(f"HTTP {error.code}: {raw or error.reason}")
+
+
 class SlateClient:
     """Official HTTP and IPC client for the Slate HTAP database engine."""
     def __init__(self, endpoint: str = "http://127.0.0.1:8080"):
@@ -123,17 +137,7 @@ class SlateClient:
             with urllib.request.urlopen(req, timeout=30) as resp:
                 return _decode_response(resp.read())
         except urllib.error.HTTPError as e:
-            err_msg = e.read().decode("utf-8", errors="replace")
-            try:
-                err_json = json.loads(err_msg)
-            except json.JSONDecodeError:
-                err_json = None
-
-            if isinstance(err_json, dict):
-                message = err_json.get("error", f"HTTP {e.code}: {e.reason}")
-            else:
-                message = f"HTTP {e.code}: {err_msg}"
-            raise SlateError(message) from e
+            raise _http_error(e) from e
         except SlateError:
             raise
         except Exception as e:
@@ -145,10 +149,12 @@ class SlateClient:
         try:
             with urllib.request.urlopen(req, timeout=30) as resp:
                 return _decode_response(resp.read())
+        except urllib.error.HTTPError as e:
+            raise _http_error(e) from e
         except SlateError:
             raise
         except Exception as e:
-            raise SlateError(f"Failed to connect to Slate server: {e}")
+            raise SlateError(f"Failed to connect to Slate server: {e}") from e
 
     def query(self, sql: str, tx_id: Optional[int] = None) -> QueryResult:
         """Executes an XQL query against Slate."""
