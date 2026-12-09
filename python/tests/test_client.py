@@ -43,6 +43,20 @@ class TestSlateHttpErrors(unittest.TestCase):
                 SlateClient().query("SELECT missing")
         self.assertEqual(str(raised.exception), message)
 
+    def test_error_response_closes_for_get_and_post(self):
+        for path in ("GET", "POST"):
+            with self.subTest(path=path):
+                stream = io.BytesIO(b'{"error":"Unavailable"}')
+                response = HTTPError(
+                    "http://127.0.0.1:8080", 503, "Service Unavailable", {}, stream
+                )
+                client = SlateClient()
+                call = client.status if path == "GET" else lambda: client.query("SELECT 1")
+                with patch("slate.client.urllib.request.urlopen", side_effect=response):
+                    with self.assertRaisesRegex(SlateError, "Unavailable"):
+                        call()
+                self.assertTrue(stream.closed)
+
     def test_query_uses_structured_error_message(self):
         self.assert_query_error(b'{"error":"Unknown column"}', "Unknown column")
 
