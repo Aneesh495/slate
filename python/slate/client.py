@@ -111,7 +111,8 @@ def _decode_response(data: bytes) -> Dict[str, Any]:
 
 
 def _http_error(error: urllib.error.HTTPError) -> SlateError:
-    raw = error.read().decode("utf-8", errors="replace")
+    with error:
+        raw = error.read().decode("utf-8", errors="replace")
     try:
         body = json.loads(raw)
     except json.JSONDecodeError:
