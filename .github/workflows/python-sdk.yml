@@ -26,3 +26,17 @@ jobs:
       - name: Run SDK unit tests
         working-directory: python
         run: python3 -m unittest discover -s tests
+
+      - name: Build and verify the installable SDK
+        working-directory: python
+        run: |
+          python3 -m venv "$RUNNER_TEMP/slate-build"
+          "$RUNNER_TEMP/slate-build/bin/python" -m pip install build
+          "$RUNNER_TEMP/slate-build/bin/python" -m build --outdir "$RUNNER_TEMP/slate-dist"
+          python3 -m venv "$RUNNER_TEMP/slate-install"
+          installed="$RUNNER_TEMP/slate-install/bin/python"
+          "$installed" -m pip install --no-deps --no-index "$RUNNER_TEMP"/slate-dist/*.whl
+          cp -R tests "$RUNNER_TEMP/slate-tests"
+          cd "$RUNNER_TEMP"
+          "$installed" -I -m unittest discover -s slate-tests
+          "$installed" -I -c 'from importlib.metadata import files; assert any(p.name == "LICENSE" and p.locate().is_file() for p in files("slate-db"))'
