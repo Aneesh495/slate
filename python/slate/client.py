@@ -26,8 +26,12 @@ class QueryResult:
         return f"<QueryResult columns={self.columns} rows={len(self.rows)} time={self.execution_time_ms:.2f}ms>"
 
     def to_dict(self) -> Dict[str, List[Any]]:
-        """Converts columnar output into a dictionary of column-to-values."""
-        result: Dict[str, List[Any]] = {col: [] for col in self.columns}
+        """Convert uniquely named columns to lists; alias duplicate names in XQL."""
+        result: Dict[str, List[Any]] = {}
+        for col in self.columns:
+            if col in result:
+                raise ValueError(f"Duplicate column name '{col}'; alias columns in the query before converting.")
+            result[col] = []
         for row in self.rows:
             for idx, col in enumerate(self.columns):
                 val = row[idx] if idx < len(row) else None
