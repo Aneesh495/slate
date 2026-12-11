@@ -20,6 +20,12 @@ class TestQueryResult(unittest.TestCase):
         self.assertEqual(d["name"], ["Alice", "Bob"])
         self.assertEqual(d["embedding"][0], [0.1, 0.2, 0.3])
 
+    def test_to_dict_rejects_duplicate_column_names(self):
+        result = QueryResult(["value", "value"], [[1, 2], [3, 4]], 2, 0.0)
+        self.assertEqual(list(result), [[1, 2], [3, 4]])
+        with self.assertRaisesRegex(ValueError, "Duplicate column name 'value'.*alias"):
+            result.to_dict()
+
     def test_query_result_iteration(self):
         cols = ["x"]
         rows = [[10], [20], [30]]
