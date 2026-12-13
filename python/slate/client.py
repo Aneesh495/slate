@@ -64,6 +64,10 @@ class QueryResult:
         if vector_column not in self.columns:
             raise ValueError(f"Column '{vector_column}' not found in query result.")
 
+        if self.columns.count(vector_column) > 1:
+            raise ValueError(
+                f"Duplicate column name '{vector_column}'; alias columns in the query before converting."
+            )
         col_idx = self.columns.index(vector_column)
         vectors = [row[col_idx] for row in self.rows if row[col_idx] is not None]
         return np.array(vectors, dtype=np.float32)
