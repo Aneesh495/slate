@@ -26,6 +26,21 @@ class TestQueryResult(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Duplicate column name 'value'.*alias"):
             result.to_dict()
 
+    def test_numpy_rejects_ambiguous_vector_column(self):
+        result = QueryResult(["embedding", "embedding"], [[[1, 2], [3, 4]]], 1, 0.0)
+        numpy = unittest.mock.Mock()
+        with patch.dict("sys.modules", {"numpy": numpy}):
+            with self.assertRaisesRegex(ValueError, "Duplicate column name 'embedding'.*alias"):
+                result.to_numpy_vectors("embedding")
+        numpy.array.assert_not_called()
+
+    def test_numpy_uses_the_aliased_vector_column(self):
+        result = QueryResult(["first", "second"], [[[1, 2], [3, 4]], [[5, 6], None]], 2, 0.0)
+        numpy = unittest.mock.Mock()
+        with patch.dict("sys.modules", {"numpy": numpy}):
+            self.assertIs(result.to_numpy_vectors("second"), numpy.array.return_value)
+        numpy.array.assert_called_once_with([[3, 4]], dtype=numpy.float32)
+
     def test_query_result_iteration(self):
         cols = ["x"]
         rows = [[10], [20], [30]]
