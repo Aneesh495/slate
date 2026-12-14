@@ -55,7 +55,7 @@ class QueryResult:
             raise ImportError("pyarrow is required for to_arrow(). Install via: pip install pyarrow")
 
     def to_numpy_vectors(self, vector_column: str):
-        """Extracts dense multi-dimensional embeddings into a contiguous 2D numpy array."""
+        """Return a 2D float32 array, or shape (0, 0) when no non-null vectors establish a width."""
         try:
             import numpy as np
         except ImportError:
@@ -70,6 +70,8 @@ class QueryResult:
             )
         col_idx = self.columns.index(vector_column)
         vectors = [row[col_idx] for row in self.rows if row[col_idx] is not None]
+        if not vectors:
+            return np.empty((0, 0), dtype=np.float32)
         return np.array(vectors, dtype=np.float32)
 
 
