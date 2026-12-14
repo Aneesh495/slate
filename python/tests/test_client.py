@@ -41,6 +41,18 @@ class TestQueryResult(unittest.TestCase):
             self.assertIs(result.to_numpy_vectors("second"), numpy.array.return_value)
         numpy.array.assert_called_once_with([[3, 4]], dtype=numpy.float32)
 
+    def test_numpy_keeps_an_empty_embedding_result_two_dimensional(self):
+        numpy = unittest.mock.Mock()
+        with patch.dict("sys.modules", {"numpy": numpy}):
+            for rows in ([], [[None], [None]]):
+                with self.subTest(rows=rows):
+                    result = QueryResult(["embedding"], rows, len(rows), 0.0)
+                    self.assertIs(result.to_numpy_vectors("embedding"), numpy.empty.return_value)
+        self.assertEqual(numpy.empty.call_args_list, [
+            unittest.mock.call((0, 0), dtype=numpy.float32),
+            unittest.mock.call((0, 0), dtype=numpy.float32),
+        ])
+
     def test_query_result_iteration(self):
         cols = ["x"]
         rows = [[10], [20], [30]]
