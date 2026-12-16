@@ -72,7 +72,10 @@ class QueryResult:
         vectors = [row[col_idx] for row in self.rows if row[col_idx] is not None]
         if not vectors:
             return np.empty((0, 0), dtype=np.float32)
-        return np.array(vectors, dtype=np.float32)
+        array = np.array(vectors, dtype=np.float32)
+        if array.ndim != 2:
+            raise ValueError(f"Column '{vector_column}' must contain one-dimensional vectors.")
+        return array
 
 
 class Transaction:
