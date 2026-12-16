@@ -105,7 +105,12 @@ class Transaction:
 
     def __exit__(self, exc_type, exc_val, exc_tb):
         if exc_type is not None:
-            self.abort()
+            try:
+                self.abort()
+            except Exception as rollback_error:
+                # Cleanup can fail too. Keep the application error catchable
+                # and attach the rollback failure for diagnostics.
+                raise exc_val.with_traceback(exc_tb) from rollback_error
         else:
             self.commit()
 

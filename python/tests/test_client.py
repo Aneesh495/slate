@@ -65,6 +65,40 @@ class TestQueryResult(unittest.TestCase):
         with self.assertRaises(SlateError):
             raise SlateError("Table not found")
 
+class TestTransactionContext(unittest.TestCase):
+    def test_body_failure_remains_primary_if_rollback_also_fails(self):
+        client = SlateClient()
+        body_error = ValueError("invalid application input")
+        rollback_error = SlateError("rollback unavailable")
+        with patch.object(client, "_post", side_effect=[
+            {"tx_id": 7, "read_timestamp": 42}, rollback_error,
+        ]) as post:
+            with self.assertRaises(ValueError) as raised:
+                with client.transaction() as session:
+                    raise body_error
+        self.assertIs(raised.exception, body_error)
+        self.assertIs(raised.exception.__cause__, rollback_error)
+        self.assertTrue(session.is_active)
+        self.assertEqual(post.call_args_list, [
+            unittest.mock.call("/v1/tx/begin", {}),
+            unittest.mock.call("/v1/tx/abort", {"tx_id": 7}),
+        ])
+
+    def test_successful_rollback_preserves_the_body_exception(self):
+        client = SlateClient()
+        body_error = ValueError("invalid application input")
+        with patch.object(client, "_post", side_effect=[
+            {"tx_id": 7, "read_timestamp": 42}, {},
+        ]) as post:
+            with self.assertRaises(ValueError) as raised:
+                with client.transaction() as session:
+                    raise body_error
+        self.assertIs(raised.exception, body_error)
+        self.assertIsNone(raised.exception.__cause__)
+        self.assertFalse(session.is_active)
+        post.assert_called_with("/v1/tx/abort", {"tx_id": 7})
+
+
 class TestSlateHttpErrors(unittest.TestCase):
     def assert_query_error(self, body, message):
         response = HTTPError(
