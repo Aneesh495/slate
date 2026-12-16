@@ -37,9 +37,20 @@ class TestQueryResult(unittest.TestCase):
     def test_numpy_uses_the_aliased_vector_column(self):
         result = QueryResult(["first", "second"], [[[1, 2], [3, 4]], [[5, 6], None]], 2, 0.0)
         numpy = unittest.mock.Mock()
+        numpy.array.return_value.ndim = 2
         with patch.dict("sys.modules", {"numpy": numpy}):
             self.assertIs(result.to_numpy_vectors("second"), numpy.array.return_value)
         numpy.array.assert_called_once_with([[3, 4]], dtype=numpy.float32)
+
+    def test_numpy_rejects_scalar_or_nested_matrix_columns(self):
+        for values, rank in (([[0.5], [1.5]], 1), ([ [[[1, 2], [3, 4]]] ], 3)):
+            with self.subTest(rank=rank):
+                result = QueryResult(["embedding"], values, len(values), 0.0)
+                numpy = unittest.mock.Mock()
+                numpy.array.return_value.ndim = rank
+                with patch.dict("sys.modules", {"numpy": numpy}):
+                    with self.assertRaisesRegex(ValueError, "one-dimensional vectors"):
+                        result.to_numpy_vectors("embedding")
 
     def test_numpy_keeps_an_empty_embedding_result_two_dimensional(self):
         numpy = unittest.mock.Mock()
