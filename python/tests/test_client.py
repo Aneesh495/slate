@@ -42,6 +42,14 @@ class TestQueryResult(unittest.TestCase):
             self.assertIs(result.to_numpy_vectors("second"), numpy.array.return_value)
         numpy.array.assert_called_once_with([[3, 4]], dtype=numpy.float32)
 
+    def test_numpy_treats_a_short_row_like_an_explicit_null(self):
+        result = QueryResult(["id", "embedding"], [[1], [2, None], [3, [4, 5]], []], 4, 0.0)
+        numpy = unittest.mock.Mock()
+        numpy.array.return_value.ndim = 2
+        with patch.dict("sys.modules", {"numpy": numpy}):
+            self.assertIs(result.to_numpy_vectors("embedding"), numpy.array.return_value)
+        numpy.array.assert_called_once_with([[4, 5]], dtype=numpy.float32)
+
     def test_numpy_rejects_scalar_or_nested_matrix_columns(self):
         for values, rank in (([[0.5], [1.5]], 1), ([ [[[1, 2], [3, 4]]] ], 3)):
             with self.subTest(rank=rank):
