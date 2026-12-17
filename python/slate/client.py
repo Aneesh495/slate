@@ -69,7 +69,7 @@ class QueryResult:
                 f"Duplicate column name '{vector_column}'; alias columns in the query before converting."
             )
         col_idx = self.columns.index(vector_column)
-        vectors = [row[col_idx] for row in self.rows if row[col_idx] is not None]
+        vectors = [row[col_idx] for row in self.rows if col_idx < len(row) and row[col_idx] is not None]
         if not vectors:
             return np.empty((0, 0), dtype=np.float32)
         array = np.array(vectors, dtype=np.float32)
