@@ -193,7 +193,11 @@ class SlateClient:
     def begin_transaction(self) -> Transaction:
         """Begins a new ACID snapshot-isolated transaction."""
         res = self._post("/v1/tx/begin", {})
-        return Transaction(self, tx_id=res["tx_id"], read_timestamp=res["read_timestamp"])
+        tx_id = res.get("tx_id")
+        read_timestamp = res.get("read_timestamp")
+        if type(tx_id) is not int or type(read_timestamp) is not int:
+            raise SlateError("Invalid Slate transaction metadata: expected integer tx_id and read_timestamp")
+        return Transaction(self, tx_id=tx_id, read_timestamp=read_timestamp)
 
     def transaction(self) -> Transaction:
         """Context manager for beginning a transaction with auto-commit or auto-abort."""

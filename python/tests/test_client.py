@@ -111,6 +111,16 @@ class TestTransactionContext(unittest.TestCase):
 
 
 class TestSlateHttpErrors(unittest.TestCase):
+    def test_begin_rejects_malformed_transaction_metadata(self):
+        for payload in (b'{}', b'{"tx_id":true,"read_timestamp":2}',
+                        b'{"tx_id":2,"read_timestamp":null}'):
+            with self.subTest(payload=payload):
+                with patch("slate.client.urllib.request.urlopen") as urlopen:
+                    response = urlopen.return_value.__enter__.return_value
+                    response.read.return_value = payload
+                    with self.assertRaisesRegex(SlateError, "Invalid Slate transaction metadata"):
+                        SlateClient().begin_transaction()
+
     def assert_query_error(self, body, message):
         response = HTTPError(
             "http://127.0.0.1:8080/v1/query", 400, "Bad Request", {},
