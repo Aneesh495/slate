@@ -129,6 +129,32 @@ class TestSlateHttpErrors(unittest.TestCase):
                     with self.assertRaisesRegex(SlateError, "Invalid Slate transaction metadata"):
                         SlateClient().begin_transaction()
 
+    def test_query_rejects_malformed_result_fields(self):
+        for payload, field in (
+            (b'{"columns":[7]}', "columns"),
+            (b'{"rows":null}', "rows"),
+            (b'{"rows":[{"value":1}]}', "rows"),
+            (b'{"rows_affected":true}', "rows_affected"),
+            (b'{"execution_time_ms":"fast"}', "execution_time_ms"),
+            (b'{"execution_time_ms":1e999}', "execution_time_ms"),
+            (b'{"explain":[]}', "explain"),
+        ):
+            with self.subTest(field=field, payload=payload):
+                with patch("slate.client.urllib.request.urlopen") as urlopen:
+                    urlopen.return_value.__enter__.return_value.read.return_value = payload
+                    with self.assertRaisesRegex(SlateError, field):
+                        SlateClient().query("SELECT 1")
+
+    def test_query_preserves_default_fields_and_short_rows(self):
+        with patch("slate.client.urllib.request.urlopen") as urlopen:
+            response = urlopen.return_value.__enter__.return_value
+            response.read.return_value = b'{"columns":["a","b"],"rows":[[1]],"execution_time_ms":2}'
+            result = SlateClient().query("SELECT 1")
+        self.assertEqual(result.to_dict(), {"a": [1], "b": [None]})
+        self.assertEqual(result.rows_affected, 0)
+        self.assertEqual(result.execution_time_ms, 2)
+        self.assertIsNone(result.explain)
+
     def assert_query_error(self, body, message):
         response = HTTPError(
             "http://127.0.0.1:8080/v1/query", 400, "Bad Request", {},

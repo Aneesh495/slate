@@ -1,4 +1,5 @@
 import json
+import math
 import urllib.request
 import urllib.error
 from typing import List, Dict, Any, Optional, Union
@@ -182,13 +183,28 @@ class SlateClient:
             payload["tx_id"] = tx_id
 
         res = self._post("/v1/query", payload)
-        return QueryResult(
-            columns=res.get("columns", []),
-            rows=res.get("rows", []),
-            rows_affected=res.get("rows_affected", 0),
-            execution_time_ms=res.get("execution_time_ms", 0.0),
-            explain=res.get("explain")
-        )
+        columns = res.get("columns", [])
+        rows = res.get("rows", [])
+        rows_affected = res.get("rows_affected", 0)
+        execution_time_ms = res.get("execution_time_ms", 0.0)
+        explain = res.get("explain")
+        if not isinstance(columns, list) or not all(isinstance(c, str) for c in columns):
+            raise SlateError("Invalid Slate query result: columns must be an array of strings")
+        if not isinstance(rows, list) or not all(isinstance(row, list) for row in rows):
+            raise SlateError("Invalid Slate query result: rows must be an array of arrays")
+        if type(rows_affected) is not int:
+            raise SlateError("Invalid Slate query result: rows_affected must be an integer")
+        if type(execution_time_ms) not in (int, float):
+            raise SlateError("Invalid Slate query result: execution_time_ms must be a number")
+        try:
+            finite_time = math.isfinite(execution_time_ms)
+        except OverflowError:
+            finite_time = False
+        if not finite_time:
+            raise SlateError("Invalid Slate query result: execution_time_ms must be finite")
+        if explain is not None and not isinstance(explain, str):
+            raise SlateError("Invalid Slate query result: explain must be a string or null")
+        return QueryResult(columns, rows, rows_affected, execution_time_ms, explain)
 
     def begin_transaction(self) -> Transaction:
         """Begins a new ACID snapshot-isolated transaction."""
