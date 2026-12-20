@@ -84,6 +84,23 @@ class TestQueryResult(unittest.TestCase):
         with self.assertRaises(SlateError):
             raise SlateError("Table not found")
 
+class TestWireJson(unittest.TestCase):
+    def test_status_rejects_non_json_numeric_literals(self):
+        for literal in (b"NaN", b"Infinity", b"-Infinity"):
+            with self.subTest(literal=literal):
+                body = io.BytesIO(b'{"metric":' + literal + b'}')
+                with patch("urllib.request.urlopen", return_value=body):
+                    with self.assertRaisesRegex(SlateError, "expected UTF-8 JSON"):
+                        SlateClient().status()
+                self.assertTrue(body.closed)
+
+    def test_status_accepts_normal_json_values(self):
+        with patch("urllib.request.urlopen", return_value=io.BytesIO(
+            b'{"metric":0.25,"label":"NaN","state":null}'
+        )):
+            self.assertEqual(SlateClient().status(), {"metric": 0.25, "label": "NaN", "state": None})
+
+
 class TestTransactionContext(unittest.TestCase):
     def test_body_failure_remains_primary_if_rollback_also_fails(self):
         client = SlateClient()
