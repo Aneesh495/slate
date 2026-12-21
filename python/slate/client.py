@@ -155,7 +155,10 @@ class SlateClient:
 
     def _post(self, path: str, payload: Dict[str, Any]) -> Dict[str, Any]:
         url = f"{self.endpoint}{path}"
-        data = json.dumps(payload).encode("utf-8")
+        try:
+            data = json.dumps(payload, allow_nan=False).encode("utf-8")
+        except (TypeError, ValueError) as exc:
+            raise SlateError("Slate request payload must be valid JSON") from exc
         req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"})
         try:
             with urllib.request.urlopen(req, timeout=30) as resp:

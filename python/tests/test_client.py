@@ -85,6 +85,17 @@ class TestQueryResult(unittest.TestCase):
             raise SlateError("Table not found")
 
 class TestWireJson(unittest.TestCase):
+    def test_outbound_nonfinite_value_is_rejected_before_transport(self):
+        client = SlateClient()
+        with patch("urllib.request.urlopen", return_value=io.BytesIO(b"{}")) as transport:
+            for value in (float("nan"), float("inf"), float("-inf")):
+                with self.subTest(value=value):
+                    with self.assertRaisesRegex(SlateError, "payload must be valid JSON"):
+                        client.query("SELECT 1", tx_id=value)
+            transport.assert_not_called()
+            self.assertEqual(len(client.query("SELECT 1", tx_id=42)), 0)
+            self.assertEqual(transport.call_args.args[0].data, b'{"sql": "SELECT 1", "tx_id": 42}')
+
     def test_status_rejects_non_json_numeric_literals(self):
         for literal in (b"NaN", b"Infinity", b"-Infinity"):
             with self.subTest(literal=literal):
