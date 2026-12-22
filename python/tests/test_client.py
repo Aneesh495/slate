@@ -20,6 +20,11 @@ class TestQueryResult(unittest.TestCase):
         self.assertEqual(d["name"], ["Alice", "Bob"])
         self.assertEqual(d["embedding"][0], [0.1, 0.2, 0.3])
 
+    def test_to_dict_rejects_rows_wider_than_the_schema(self):
+        result = QueryResult(["value"], [[1, 2]], 1, 0.0)
+        with self.assertRaisesRegex(ValueError, "more values than columns"):
+            result.to_dict()
+
     def test_to_dict_rejects_duplicate_column_names(self):
         result = QueryResult(["value", "value"], [[1, 2], [3, 4]], 2, 0.0)
         self.assertEqual(list(result), [[1, 2], [3, 4]])
@@ -172,6 +177,13 @@ class TestSlateHttpErrors(unittest.TestCase):
                     urlopen.return_value.__enter__.return_value.read.return_value = payload
                     with self.assertRaisesRegex(SlateError, field):
                         SlateClient().query("SELECT 1")
+
+    def test_query_rejects_values_without_column_names(self):
+        for body in (b'{"columns":["a"],"rows":[[1,2]]}',
+                     b'{"rows":[[1]]}'):
+            with self.subTest(body=body), patch("urllib.request.urlopen", return_value=io.BytesIO(body)):
+                with self.assertRaisesRegex(SlateError, "more values than columns"):
+                    SlateClient().query("SELECT 1")
 
     def test_query_preserves_default_fields_and_short_rows(self):
         with patch("slate.client.urllib.request.urlopen") as urlopen:
