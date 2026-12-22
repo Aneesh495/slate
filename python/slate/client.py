@@ -34,6 +34,8 @@ class QueryResult:
                 raise ValueError(f"Duplicate column name '{col}'; alias columns in the query before converting.")
             result[col] = []
         for row in self.rows:
+            if len(row) > len(self.columns):
+                raise ValueError("Query result row has more values than columns.")
             for idx, col in enumerate(self.columns):
                 val = row[idx] if idx < len(row) else None
                 result[col].append(val)
@@ -199,6 +201,8 @@ class SlateClient:
             raise SlateError("Invalid Slate query result: columns must be an array of strings")
         if not isinstance(rows, list) or not all(isinstance(row, list) for row in rows):
             raise SlateError("Invalid Slate query result: rows must be an array of arrays")
+        if any(len(row) > len(columns) for row in rows):
+            raise SlateError("Invalid Slate query result: row has more values than columns")
         if type(rows_affected) is not int:
             raise SlateError("Invalid Slate query result: rows_affected must be an integer")
         if type(execution_time_ms) not in (int, float):
