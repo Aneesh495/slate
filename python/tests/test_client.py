@@ -101,6 +101,16 @@ class TestWireJson(unittest.TestCase):
             self.assertEqual(len(client.query("SELECT 1", tx_id=42)), 0)
             self.assertEqual(transport.call_args.args[0].data, b'{"sql": "SELECT 1", "tx_id": 42}')
 
+    def test_invalid_transaction_ids_never_reach_query_transport(self):
+        client = SlateClient()
+        with patch("urllib.request.urlopen", return_value=io.BytesIO(b"{}")) as transport:
+            for value in (True, False, "42", -1, 1.0, 2**64, [], {}):
+                with self.subTest(value=value), self.assertRaisesRegex(SlateError, "tx_id"):
+                    client.query("UPDATE items SET price = 1", tx_id=value)
+            transport.assert_not_called()
+            self.assertEqual(len(client.query("SELECT 1", tx_id=2**64 - 1)), 0)
+            self.assertIn(b'"tx_id": 18446744073709551615', transport.call_args.args[0].data)
+
     def test_status_rejects_non_json_numeric_literals(self):
         for literal in (b"NaN", b"Infinity", b"-Infinity"):
             with self.subTest(literal=literal):
@@ -161,6 +171,23 @@ class TestSlateHttpErrors(unittest.TestCase):
                     response.read.return_value = payload
                     with self.assertRaisesRegex(SlateError, "Invalid Slate transaction metadata"):
                         SlateClient().begin_transaction()
+
+    def test_begin_rejects_transaction_metadata_outside_unsigned_wire_range(self):
+        import json
+        for field in ("tx_id", "read_timestamp"):
+            for value in (-1, 2**64):
+                payload = {"tx_id": 7, "read_timestamp": 42, field: value}
+                with self.subTest(field=field, value=value), patch(
+                    "urllib.request.urlopen", return_value=io.BytesIO(json.dumps(payload).encode())
+                ):
+                    with self.assertRaisesRegex(SlateError, "Invalid Slate transaction metadata"):
+                        SlateClient().begin_transaction()
+        with patch("urllib.request.urlopen", return_value=io.BytesIO(
+            b'{"tx_id":18446744073709551615,"read_timestamp":0}'
+        )):
+            session = SlateClient().begin_transaction()
+            self.assertEqual(session.tx_id, 2**64 - 1)
+            self.assertEqual(session.read_timestamp, 0)
 
     def test_query_rejects_malformed_result_fields(self):
         for payload, field in (
