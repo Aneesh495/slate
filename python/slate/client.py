@@ -121,6 +121,10 @@ class Transaction:
             self.commit()
 
 
+def _is_uint64(value: Any) -> bool:
+    return type(value) is int and 0 <= value < 2**64
+
+
 def _reject_json_constant(value: str) -> None:
     raise ValueError(f"Non-JSON numeric literal: {value}")
 
@@ -189,6 +193,10 @@ class SlateClient:
         """Executes an XQL query against Slate."""
         payload: Dict[str, Any] = {"sql": sql}
         if tx_id is not None:
+            # The server ignores nonnumeric IDs, accidentally executing a
+            # supposedly transactional query outside its transaction.
+            if not _is_uint64(tx_id):
+                raise SlateError("Slate request payload must be valid JSON: tx_id must be an unsigned 64-bit integer")
             payload["tx_id"] = tx_id
 
         res = self._post("/v1/query", payload)
@@ -222,8 +230,8 @@ class SlateClient:
         res = self._post("/v1/tx/begin", {})
         tx_id = res.get("tx_id")
         read_timestamp = res.get("read_timestamp")
-        if type(tx_id) is not int or type(read_timestamp) is not int:
-            raise SlateError("Invalid Slate transaction metadata: expected integer tx_id and read_timestamp")
+        if not _is_uint64(tx_id) or not _is_uint64(read_timestamp):
+            raise SlateError("Invalid Slate transaction metadata: expected unsigned 64-bit integer tx_id and read_timestamp")
         return Transaction(self, tx_id=tx_id, read_timestamp=read_timestamp)
 
     def transaction(self) -> Transaction:
