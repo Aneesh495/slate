@@ -129,9 +129,18 @@ def _reject_json_constant(value: str) -> None:
     raise ValueError(f"Non-JSON numeric literal: {value}")
 
 
+def _unique_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"Duplicate JSON member: {key}")
+        result[key] = value
+    return result
+
+
 def _decode_response(data: bytes) -> Dict[str, Any]:
     try:
-        result = json.loads(data.decode("utf-8"), parse_constant=_reject_json_constant)
+        result = json.loads(data.decode("utf-8"), parse_constant=_reject_json_constant, object_pairs_hook=_unique_object)
     except ValueError as exc:
         raise SlateError("Invalid Slate response: expected UTF-8 JSON") from exc
     if not isinstance(result, dict):
