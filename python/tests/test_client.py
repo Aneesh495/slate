@@ -189,6 +189,16 @@ class TestSlateHttpErrors(unittest.TestCase):
             self.assertEqual(session.tx_id, 2**64 - 1)
             self.assertEqual(session.read_timestamp, 0)
 
+    def test_duplicate_json_members_are_rejected(self):
+        for payload in (b'{"columns":[],"columns":["a"],"rows":[[1]]}',
+                        b'{"columns":["a"],"rows":[[{"x":1,"x":2}]]}',
+                        b'{"tx_id":1,"tx_id":2,"read_timestamp":3}'):
+            with self.subTest(payload=payload), patch(
+                "urllib.request.urlopen", return_value=io.BytesIO(payload)
+            ):
+                with self.assertRaisesRegex(SlateError, "Invalid Slate response"):
+                    SlateClient().query("SELECT 1")
+
     def test_query_rejects_malformed_result_fields(self):
         for payload, field in (
             (b'{"columns":[7]}', "columns"),
