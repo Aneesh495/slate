@@ -106,4 +106,70 @@ public sealed class AggregateTests
         Assert.Null(aggOp.Next());
         aggOp.Close();
     }
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AggregateOperator_NullNumericValues_DoNotCountTowardAverageOrSum(bool allNull)
+    {
+        var schema = new TableSchema("nullable", new[] {
+            new ColumnDescriptor("v", DataType.Float64, isNullable: true, ordinal: 0)
+        });
+        var values = new ColumnVector(DataType.Float64, 3);
+        if (allNull) values.AppendNull(); else values.AppendDouble(2.0);
+        values.AppendNull();
+        if (allNull) values.AppendNull(); else values.AppendDouble(4.0);
+        using var scan = new TableScanOperator(schema, new[] { new VectorBatch(schema, new[] { values }, 3) });
+        using var op = new AggregateOperator(scan, null, new List<AggregateSpec> {
+            new(AggregateType.Count, "v", "count_v"), new(AggregateType.Sum, "v", "sum_v"),
+            new(AggregateType.Avg, "v", "avg_v")
+        });
+        op.Open(new QueryExecutionContext());
+        var result = op.Next();
+        Assert.NotNull(result);
+        Assert.Equal(allNull ? 0L : 2L, result.GetValue(0, 0).AsInt64());
+        if (allNull) {
+            Assert.True(result.GetValue(1, 0).IsNull);
+            Assert.True(result.GetValue(2, 0).IsNull);
+        } else {
+            Assert.Equal(6.0, result.GetValue(1, 0).AsFloat64());
+            Assert.Equal(3.0, result.GetValue(2, 0).AsFloat64());
+        }
+    }
+
+    [Fact]
+    public void AggregateOperator_CountMinMaxPermitStringsAndIgnoreNull()
+    {
+        var schema = new TableSchema("words", new[] {
+            new ColumnDescriptor("v", DataType.String, isNullable: true, ordinal: 0)
+        });
+        var values = new ColumnVector(DataType.String, 3);
+        values.AppendString("zeta"); values.AppendNull(); values.AppendString("alpha");
+        using var scan = new TableScanOperator(schema, new[] { new VectorBatch(schema, new[] { values }, 3) });
+        using var op = new AggregateOperator(scan, null, new List<AggregateSpec> {
+            new(AggregateType.Count, "v", "count_v"), new(AggregateType.Min, "v", "min_v"),
+            new(AggregateType.Max, "v", "max_v")
+        });
+        op.Open(new QueryExecutionContext());
+        var result = op.Next();
+        Assert.NotNull(result);
+        Assert.Equal(2L, result.GetValue(0, 0).AsInt64());
+        Assert.Equal("alpha", result.GetValue(1, 0).AsString());
+        Assert.Equal("zeta", result.GetValue(2, 0).AsString());
+    }
+
+    [Fact]
+    public void AggregateOperator_Float32SumPreservesFractionalPart()
+    {
+        var schema = new TableSchema("floats", new[] {
+            new ColumnDescriptor("v", DataType.Float32, isNullable: false, ordinal: 0)
+        });
+        var values = new ColumnVector(DataType.Float32, 2);
+        values.AppendDouble(1.25); values.AppendDouble(2.5);
+        using var scan = new TableScanOperator(schema, new[] { new VectorBatch(schema, new[] { values }, 2) });
+        using var op = new AggregateOperator(scan, null, new List<AggregateSpec> {new(AggregateType.Sum, "v", "sum_v")});
+        op.Open(new QueryExecutionContext());
+        var result = op.Next();
+        Assert.NotNull(result);
+        Assert.Equal(3.75f, result.GetValue(0, 0).AsFloat32());
+    }
 }
