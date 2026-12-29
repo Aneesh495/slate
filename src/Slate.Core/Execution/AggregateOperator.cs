@@ -26,18 +26,27 @@ internal sealed class AggregateAccumulator
 
     public void Update(SlateValue val, AggregateType type)
     {
-        if (type == AggregateType.Count && val.IsNull)
-            return;
-
+        // Every SQL-style aggregate here ignores null arguments. COUNT(*)
+        // is represented by a non-null synthetic argument by the operator.
+        if (val.IsNull) return;
         Count++;
 
-        if (val.IsNull) return;
-
-        double num = val.Type == DataType.Float64 || val.Type == DataType.Float32 ? val.AsFloat64() : val.AsInt64();
-        Sum += num;
-
-        if (Min.IsNull || val.CompareTo(Min) < 0) Min = val;
-        if (Max.IsNull || val.CompareTo(Max) > 0) Max = val;
+        // Only SUM and AVG need numeric conversion. COUNT and ordered extrema
+        // also accept nonnumeric values, without attempting to cast them.
+        switch (type)
+        {
+            case AggregateType.Sum:
+            case AggregateType.Avg:
+                Sum += val.Type == DataType.Float64 || val.Type == DataType.Float32
+                    ? val.AsFloat64() : val.AsInt64();
+                break;
+            case AggregateType.Min:
+                if (Min.IsNull || val.CompareTo(Min) < 0) Min = val;
+                break;
+            case AggregateType.Max:
+                if (Max.IsNull || val.CompareTo(Max) > 0) Max = val;
+                break;
+        }
     }
 
     public SlateValue Finalize(AggregateType type, DataType outputType)
@@ -48,7 +57,12 @@ internal sealed class AggregateAccumulator
                 return SlateValue.FromInt64(Count);
             case AggregateType.Sum:
                 if (Count == 0) return SlateValue.Null;
-                return outputType == DataType.Float64 ? SlateValue.FromFloat64(Sum) : SlateValue.FromInt64((long)Sum);
+                return outputType switch
+                {
+                    DataType.Float64 => SlateValue.FromFloat64(Sum),
+                    DataType.Float32 => SlateValue.FromFloat32((float)Sum),
+                    _ => SlateValue.FromInt64((long)Sum)
+                };
             case AggregateType.Avg:
                 if (Count == 0) return SlateValue.Null;
                 return SlateValue.FromFloat64(Sum / Count);
