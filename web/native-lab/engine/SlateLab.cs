@@ -17,13 +17,13 @@ public static class SlateLab
     private static JsonObject Result(string sql, QueryResult result)
     {
         var columns = new JsonArray();
-        foreach (var column in result.Schema.Columns) columns.Add(column.Name);
+        foreach (var column in result.Schema.Columns) columns.Add((JsonNode?)JsonValue.Create(column.Name));
         var rows = new JsonArray();
         foreach (var row in result.Rows)
         {
             var cells = new JsonArray();
-            foreach (var value in row) cells.Add(value.ToString());
-            rows.Add(cells);
+            foreach (var value in row) cells.Add((JsonNode?)JsonValue.Create(value.ToString()));
+            rows.Add((JsonNode)cells);
         }
         return new JsonObject { ["query"] = sql, ["columns"] = columns, ["rows"] = rows,
             ["plan"] = result.ExplainPlan ?? "No logical plan emitted by the engine" };
@@ -70,12 +70,12 @@ public static class SlateLab
         var exactIds = exact.Select(p => p.Id).ToHashSet();
         var all = new JsonArray();
         foreach (var p in points)
-            all.Add(new JsonObject { ["id"] = p.Id, ["x"] = p.Vector[0], ["y"] = p.Vector[1],
+            all.Add((JsonNode)new JsonObject { ["id"] = p.Id, ["x"] = p.Vector[0], ["y"] = p.Vector[1],
                 ["approx"] = approxIds.Contains(p.Id), ["exact"] = exactIds.Contains(p.Id) });
         var columns = new JsonArray("id", "HNSW squared L2", "Exact top-k");
         var rows = new JsonArray();
         foreach (var item in approximate)
-            rows.Add(new JsonArray(item.Id.ToString(), item.Distance.ToString("G9", System.Globalization.CultureInfo.InvariantCulture),
+            rows.Add((JsonNode)new JsonArray(item.Id.ToString(), item.Distance.ToString("G9", System.Globalization.CultureInfo.InvariantCulture),
                 exactIds.Contains(item.Id) ? "yes" : "no"));
         return new JsonObject { ["query"] = $"HNSW({x}/100, {y}/100, k={k})", ["columns"] = columns,
             ["rows"] = rows, ["points"] = all, ["x"] = target[0], ["y"] = target[1],
