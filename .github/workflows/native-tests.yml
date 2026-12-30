@@ -35,3 +35,17 @@ jobs:
         run: |
           dotnet publish src/Slate.Cli/Slate.Cli.csproj -c Release --no-self-contained -o "$RUNNER_TEMP/slate-batch-cli"
           python3 tools/verify_batch_cli.py "$RUNNER_TEMP/slate-batch-cli"
+      - name: Package and independently replay the relocated CLI kit
+        run: |
+          for archive in a b; do
+            python3 tools/package_grouped_cli.py --publish "$RUNNER_TEMP/slate-batch-cli" --root . --output "$RUNNER_TEMP/slate-cli-$archive.zip" --head "$(git rev-parse HEAD)" --tree "$(git rev-parse HEAD^{tree})"
+          done
+          cmp "$RUNNER_TEMP/slate-cli-a.zip" "$RUNNER_TEMP/slate-cli-b.zip"
+          python3 -m zipfile -e "$RUNNER_TEMP/slate-cli-a.zip" "$RUNNER_TEMP/slate-cli-extracted"
+          (cd "$RUNNER_TEMP/slate-cli-extracted" && sha256sum --check SHA256SUMS && python3 verify_batch_cli.py bin)
+          sha256sum "$RUNNER_TEMP/slate-cli-a.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: slate-grouped-cli-evidence
+          path: ${{ runner.temp }}/slate-cli-a.zip
+          if-no-files-found: error
