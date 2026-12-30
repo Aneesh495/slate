@@ -78,6 +78,21 @@ public sealed class SortMergeJoinOperator : PhysicalOperatorBase
             var leftKey = _leftRows[leftIdx][_leftColOrdinal];
             var rightKey = _rightRows[rightIdx][_rightColOrdinal];
 
+            // Ordering can place NULLs together, but SQL equijoin never
+            // matches a NULL key. Preserve each unmatched left row once.
+            if (leftKey.IsNull)
+            {
+                if (_joinType == JoinType.Left)
+                    _joinedRows.Add(MergeRow(_leftRows[leftIdx], null));
+                leftIdx++;
+                continue;
+            }
+            if (rightKey.IsNull)
+            {
+                rightIdx++;
+                continue;
+            }
+
             int cmp = leftKey.CompareTo(rightKey);
 
             if (cmp < 0)
