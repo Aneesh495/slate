@@ -26,6 +26,12 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '9.0.x'
+          dotnet-version: |
+            9.0.x
+            10.0.x
       - name: Run native standard Slate xUnit suite
         run: dotnet test tests/Slate.Tests/Slate.Tests.csproj -c Release --logger "console;verbosity=normal"
+      - name: Verify relocated native CLI grouped analytics
+        run: |
+          dotnet publish src/Slate.Cli/Slate.Cli.csproj -c Release --no-self-contained -o "$RUNNER_TEMP/slate-batch-cli"
+          python3 tools/verify_batch_cli.py "$RUNNER_TEMP/slate-batch-cli"

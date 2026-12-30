@@ -7,6 +7,20 @@ if (args.Length >= 1 && (args[0] == "--demo" || args[0] == "demo"))
     return;
 }
 
+if (args.Length >= 1 && args[0] == "--batch-json")
+{
+    if (args.Length != 2)
+    {
+        Console.Error.WriteLine("Usage: slate --batch-json <statements.json>");
+        Environment.ExitCode = 2;
+    }
+    else
+    {
+        Environment.ExitCode = BatchRunner.Run(args[1], Console.Out, Console.Error);
+    }
+    return;
+}
+
 using var db = new SlateDatabase();
 
 if (args.Length >= 2 && args[0] == "-e")
