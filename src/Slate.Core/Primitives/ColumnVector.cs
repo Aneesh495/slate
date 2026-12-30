@@ -129,6 +129,10 @@ public sealed class ColumnVector
         switch (Type)
         {
             case DataType.Boolean:
+                // Boolean values are typed, although the physical buffer is integer.
+                // Retain earlier numeric coercion behavior for integer arguments.
+                AppendInt64(value.Type == DataType.Boolean ? (value.AsBoolean() ? 1L : 0L) : value.AsInt64());
+                break;
             case DataType.Int8:
             case DataType.Int16:
             case DataType.Int32:

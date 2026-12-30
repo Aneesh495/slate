@@ -62,4 +62,20 @@ public sealed class PrimitivesTests
         Assert.True(schema.ContainsColumn("symbol"));
         Assert.False(schema.ContainsColumn("nonexistent"));
     }
+    [Fact]
+    public void ColumnVector_AppendBooleanValues_PreservesTypedValuesAndNulls()
+    {
+        var vector = new ColumnVector(DataType.Boolean, 3);
+        vector.AppendValue(SlateValue.FromBoolean(true));
+        vector.AppendValue(SlateValue.Null);
+        vector.AppendValue(SlateValue.FromBoolean(false));
+
+        Assert.Equal(3, vector.Length);
+        Assert.True(vector.GetValue(0).AsBoolean());
+        Assert.True(vector.GetValue(1).IsNull);
+        Assert.False(vector.GetValue(2).AsBoolean());
+        Assert.Equal(1L, vector.GetInt64(0));
+        Assert.Equal(0L, vector.GetInt64(2));
+    }
+
 }
