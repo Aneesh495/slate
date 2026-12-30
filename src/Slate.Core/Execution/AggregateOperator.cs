@@ -76,6 +76,65 @@ internal sealed class AggregateAccumulator
     }
 }
 
+// GROUP BY needs an equivalence relation and a matching hash, unlike
+// approximate scalar comparison. Typed float keys use exact numeric equality
+// (signed zero coalesces, NaNs share a group); binary/vector keys are structural.
+internal sealed class AggregateGroupKeyComparer : IEqualityComparer<SlateValue[]>
+{
+    public bool Equals(SlateValue[]? left, SlateValue[]? right)
+    {
+        if (ReferenceEquals(left, right)) return true;
+        if (left is null || right is null || left.Length != right.Length) return false;
+        for (int i = 0; i < left.Length; i++)
+        {
+            var a = left[i];
+            var b = right[i];
+            if (a.IsNull || b.IsNull)
+            {
+                if (a.IsNull != b.IsNull) return false;
+                continue;
+            }
+            if (a.Type != b.Type) return false;
+            bool equal = a.Type switch
+            {
+                DataType.Float32 or DataType.Float64 => a.AsFloat64().Equals(b.AsFloat64()),
+                DataType.Binary => a.AsBinary().AsSpan().SequenceEqual(b.AsBinary()),
+                DataType.VectorFloat32 => a.AsVector().SequenceEqual(b.AsVector()),
+                _ => a.Equals(b)
+            };
+            if (!equal) return false;
+        }
+        return true;
+    }
+
+    public int GetHashCode(SlateValue[] row)
+    {
+        var hash = new HashCode();
+        foreach (var key in row)
+        {
+            if (key.IsNull) { hash.Add(0); continue; }
+            hash.Add(key.Type);
+            switch (key.Type)
+            {
+                case DataType.Float32:
+                case DataType.Float64:
+                    hash.Add(key.AsFloat64());
+                    break;
+                case DataType.Binary:
+                    foreach (byte b in key.AsBinary()) hash.Add(b);
+                    break;
+                case DataType.VectorFloat32:
+                    foreach (float value in key.AsVector()) hash.Add(value);
+                    break;
+                default:
+                    hash.Add(key);
+                    break;
+            }
+        }
+        return hash.ToHashCode();
+    }
+}
+
 /// <summary>
 /// Vectorized aggregation operator computing global or grouped aggregations (COUNT, SUM, AVG, MIN, MAX).
 /// </summary>
@@ -86,7 +145,7 @@ public sealed class AggregateOperator : PhysicalOperatorBase
     private readonly List<AggregateSpec> _aggregates;
     private readonly int _batchSize;
 
-    private readonly Dictionary<SlateValue, AggregateAccumulator[]> _groupedTable = new();
+    private readonly Dictionary<SlateValue[], AggregateAccumulator[]> _groupedTable = new(new AggregateGroupKeyComparer());
     private AggregateAccumulator[]? _globalAccumulators;
 
     private List<SlateValue[]>? _materializedResults;
@@ -146,7 +205,8 @@ public sealed class AggregateOperator : PhysicalOperatorBase
                 : -1;
         }
 
-        int groupColOrdinal = _groupByColumns.Count > 0 ? _child.Schema[_groupByColumns[0]].Ordinal : -1;
+        int[] groupOrdinals = _groupByColumns.Select(name => _child.Schema[name].Ordinal).ToArray();
+        var scratchKey = new SlateValue[groupOrdinals.Length];
 
         // Drain child batches
         while (true)
@@ -170,12 +230,14 @@ public sealed class AggregateOperator : PhysicalOperatorBase
                 else
                 {
                     // Grouped aggregation
-                    var groupKey = batch.Columns[groupColOrdinal].GetValue(actualRow);
-                    if (!_groupedTable.TryGetValue(groupKey, out var accs))
+                    for (int g = 0; g < groupOrdinals.Length; g++)
+                        scratchKey[g] = batch.Columns[groupOrdinals[g]].GetValue(actualRow);
+                    if (!_groupedTable.TryGetValue(scratchKey, out var accs))
                     {
                         accs = new AggregateAccumulator[_aggregates.Count];
                         for (int i = 0; i < _aggregates.Count; i++) accs[i] = new AggregateAccumulator();
-                        _groupedTable[groupKey] = accs;
+                        // Only allocate a retained key when a new group appears.
+                        _groupedTable.Add((SlateValue[])scratchKey.Clone(), accs);
                     }
 
                     for (int a = 0; a < _aggregates.Count; a++)
@@ -204,10 +266,11 @@ public sealed class AggregateOperator : PhysicalOperatorBase
             foreach (var kvp in _groupedTable)
             {
                 var row = new SlateValue[Schema.ColumnCount];
-                row[0] = kvp.Key;
+                Array.Copy(kvp.Key, row, kvp.Key.Length);
                 for (int a = 0; a < _aggregates.Count; a++)
                 {
-                    row[1 + a] = kvp.Value[a].Finalize(_aggregates[a].Type, Schema.Columns[1 + a].Type);
+                    int outputOrdinal = _groupByColumns.Count + a;
+                    row[outputOrdinal] = kvp.Value[a].Finalize(_aggregates[a].Type, Schema.Columns[outputOrdinal].Type);
                 }
                 _materializedResults.Add(row);
             }

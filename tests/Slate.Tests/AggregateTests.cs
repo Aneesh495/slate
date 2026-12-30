@@ -209,4 +209,27 @@ public sealed class AggregateTests
         Assert.Equal(1L, groups[("south", "a")]);
     }
 
+
+    [Fact]
+    public void AggregateOperator_GroupFloatIdentityIsExactAndHashConsistent()
+    {
+        var schema = new TableSchema("samples", new[] {
+            new ColumnDescriptor("v", DataType.Float64, isNullable: true, ordinal: 0)
+        });
+        var values = new ColumnVector(DataType.Float64, 7);
+        foreach (double v in new[] { -0.0, 0.0, 1.0, 1.0 + 5e-13, double.NaN, double.NaN })
+            values.AppendDouble(v);
+        values.AppendNull();
+        using var scan = new TableScanOperator(schema, new[] {new VectorBatch(schema, new[] {values}, 7)});
+        using var op = new AggregateOperator(scan, new List<string> {"v"},
+            new List<AggregateSpec> {new(AggregateType.Count, null, "n")});
+        op.Open(new QueryExecutionContext());
+        var batch = op.Next();
+        Assert.NotNull(batch);
+        Assert.Equal(5, batch.RowCount);
+        var counts = new List<long>();
+        for (int i = 0; i < batch.RowCount; i++) counts.Add(batch.GetValue(1, i).AsInt64());
+        Assert.Equal(new long[] {1, 1, 1, 2, 2}, counts.OrderBy(x => x).ToArray());
+    }
+
 }
