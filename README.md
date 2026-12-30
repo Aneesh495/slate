@@ -2,8 +2,8 @@
 
 > **Slate** is an in-memory and disk-backed Hybrid Transactional/Analytical Processing (HTAP) database engine featuring native vectorized execution, SIMD-accelerated distance kernels, and a Hierarchical Navigable Small World (HNSW) vector index for sub-millisecond approximate nearest neighbor (ANN) search over dense embeddings.
 
-[![Build Status](https://img.shields.io/badge/build-passing-brightgreen.svg)](#quickstart)
-[![Test Suite](https://img.shields.io/badge/tests-108%2F108%20passed-brightgreen.svg)](#verification--quality-gates)
+[![Build and browser lab](https://github.com/Aneesh495/slate/actions/workflows/native-lab-pages.yml/badge.svg)](https://github.com/Aneesh495/slate/actions/workflows/native-lab-pages.yml)
+[![Native .NET tests](https://github.com/Aneesh495/slate/actions/workflows/native-tests.yml/badge.svg)](https://github.com/Aneesh495/slate/actions/workflows/native-tests.yml)
 [![C FFI](https://img.shields.io/badge/c%20ffi-passing-blue.svg)](#native-c-shared-library-api)
 [![Python SDK](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12-blue.svg)](#python-sdk-slate-python)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -307,7 +307,7 @@ slate/
 ├── bench/                              # Microbenchmark project
 │   └── Slate.Benchmarks/               # SIMD, Codec, HNSW, Scan, and MVCC microbenchmarks
 ├── tests/
-│   └── Slate.Tests/                    # 108 comprehensive unit, integration, and differential tests
+│   └── Slate.Tests/                    # Native unit, integration, and differential tests
 └── docs/                               # In-depth architectural specifications
     ├── architecture.md                 # System architecture specification
     ├── storage_format.md               # 64-byte aligned columnar binary storage format
@@ -323,7 +323,7 @@ slate/
 
 Slate maintains a strict zero-defect policy with multi-layered verification gates:
 1. **Zero Prohibited Em Dashes**: Enforced via `tools/audit_em_dashes.py` to prevent formatting anomalies across all source files, comments, and documentation.
-2. **Comprehensive Test Suite**: 108 tests passing with 0 failures:
+2. **Comprehensive Test Suite**: run `make verify` or inspect the exact CI result for the current test count:
    - Unit tests covering all codecs, indexes, transactions, operators, parsers, and catalog operations.
    - Differential tests verifying HNSW recall against exact linear scan.
    - Chaos concurrency tests asserting first-committer-wins snapshot isolation under high contention.
