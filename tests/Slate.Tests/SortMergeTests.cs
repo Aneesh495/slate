@@ -128,4 +128,55 @@ public sealed class SortMergeTests
         Assert.Null(smj.Next());
         smj.Close();
     }
+
+    [Theory]
+    [InlineData(JoinType.Inner)]
+    [InlineData(JoinType.Left)]
+    public void SortMergeJoinOperator_NullKeysNeverMatchIncludingDuplicateRuns(JoinType joinType)
+    {
+        static (TableSchema, VectorBatch) Input(string name, long?[] keys, string prefix)
+        {
+            var schema = new TableSchema(name, new[]
+            {
+                new ColumnDescriptor("k", DataType.Int64, isNullable: true, ordinal: 0),
+                new ColumnDescriptor("payload", DataType.String, isNullable: false, ordinal: 1)
+            });
+            var keyColumn = new ColumnVector(DataType.Int64, keys.Length);
+            var payload = new ColumnVector(DataType.String, keys.Length);
+            for (int i = 0; i < keys.Length; i++)
+            {
+                if (keys[i] is long key) keyColumn.AppendInt64(key);
+                else keyColumn.AppendNull();
+                payload.AppendString(prefix + i);
+            }
+            return (schema, new VectorBatch(schema, new[] { keyColumn, payload }, keys.Length));
+        }
+
+        var (ls, lb) = Input("left", new long?[] { null, null, 1, 2, 2, 4 }, "L");
+        var (rs, rb) = Input("right", new long?[] { null, null, 2, 2, 3, 4 }, "R");
+        using var left = new TableScanOperator(ls, new[] { lb });
+        using var right = new TableScanOperator(rs, new[] { rb });
+        using var join = new SortMergeJoinOperator(left, right, "k", "k", joinType, batchSize: 2);
+        join.Open(new QueryExecutionContext());
+        var rows = new List<(string, string?)>();
+        for (var batch = join.Next(); batch != null; batch = join.Next())
+        {
+            for (int row = 0; row < batch.RowCount; row++)
+            {
+                var rv = batch.GetValue(3, row);
+                rows.Add((batch.GetValue(1, row).AsString(), rv.IsNull ? null : rv.AsString()));
+            }
+        }
+        join.Close();
+
+        var expected = new List<(string, string?)>();
+        if (joinType == JoinType.Left)
+            expected.AddRange(new (string, string?)[] { ("L0", null), ("L1", null), ("L2", null) });
+        expected.AddRange(new (string, string?)[]
+        {
+            ("L3", "R2"), ("L3", "R3"), ("L4", "R2"), ("L4", "R3"), ("L5", "R5")
+        });
+        Assert.Equal(expected, rows);
+    }
+
 }
