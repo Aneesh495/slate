@@ -27,6 +27,8 @@ public sealed class TableScanOperator : PhysicalOperatorBase
         _schema = schema ?? throw new ArgumentNullException(nameof(schema));
         _batches = batches ?? Array.Empty<VectorBatch>();
         _projectedColumnNames = projectedColumnNames ?? schema.Columns.Select(c => c.Name).ToList();
+        if (pushedPredicate != null && !SupportsPushedPredicate(pushedPredicate))
+            throw new NotSupportedException("This scan supports only column/literal comparisons.");
         _pushedPredicate = pushedPredicate;
 
         // Build projected schema
@@ -83,6 +85,11 @@ public sealed class TableScanOperator : PhysicalOperatorBase
         _currentBatchIndex = _batches.Count;
     }
 
+    public static bool SupportsPushedPredicate(ExpressionNode predicate) =>
+        predicate is BinaryExpression { Left: ColumnReferenceExpression, Right: LiteralExpression } bin &&
+        bin.Op is BinaryOp.Equal or BinaryOp.NotEqual or BinaryOp.GreaterThan or
+            BinaryOp.GreaterThanOrEqual or BinaryOp.LessThan or BinaryOp.LessThanOrEqual;
+
     private int[] EvaluatePredicate(VectorBatch batch, ExpressionNode predicate)
     {
         // Simple vectorized predicate evaluation
@@ -128,9 +135,6 @@ public sealed class TableScanOperator : PhysicalOperatorBase
             return matched.ToArray();
         }
 
-        // Default: match all rows
-        var all = new int[batch.RowCount];
-        for (int i = 0; i < batch.RowCount; i++) all[i] = i;
-        return all;
+        throw new NotSupportedException("This predicate must be evaluated by the filter operator.");
     }
 }

@@ -75,7 +75,7 @@ def run(binary_dir):
         ranked = sorted(((int(v[2]), k) for k, v in expected.items() if v[2] is not None), reverse=True)
         assert got[3]["rows"] == [[region, kind, str(total)] for total, (kind, region) in ranked[:2]]
         assert got[4]["rows"] == [["0", None]]
-        assert got[5]["rows"] == [[40.0, "40", "40"]]
+        assert got[5]["rows"] == [[40.0, "40", "40"]], got[5]
         assert got[6]["rows"] == [["8", "c;d"]]
         assert got[1]["rowsAffected"] == len(fixtures)
         for rejected in [
