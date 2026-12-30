@@ -21,6 +21,7 @@ internal sealed class AggregateAccumulator
 {
     public long Count;
     public double Sum;
+    public Int128 IntegerSum;
     public SlateValue Min = SlateValue.Null;
     public SlateValue Max = SlateValue.Null;
 
@@ -36,9 +37,11 @@ internal sealed class AggregateAccumulator
         switch (type)
         {
             case AggregateType.Sum:
+                if (val.Type is DataType.Float64 or DataType.Float32) Sum += val.AsFloat64();
+                else IntegerSum += val.AsInt64();
+                break;
             case AggregateType.Avg:
-                Sum += val.Type == DataType.Float64 || val.Type == DataType.Float32
-                    ? val.AsFloat64() : val.AsInt64();
+                Sum += val.AsFloat64();
                 break;
             case AggregateType.Min:
                 if (Min.IsNull || val.CompareTo(Min) < 0) Min = val;
@@ -61,7 +64,7 @@ internal sealed class AggregateAccumulator
                 {
                     DataType.Float64 => SlateValue.FromFloat64(Sum),
                     DataType.Float32 => SlateValue.FromFloat32((float)Sum),
-                    _ => SlateValue.FromInt64((long)Sum)
+                    _ => SlateValue.FromInt64(checked((long)IntegerSum))
                 };
             case AggregateType.Avg:
                 if (Count == 0) return SlateValue.Null;
@@ -171,23 +174,27 @@ public sealed class AggregateOperator : PhysicalOperatorBase
         foreach (var grp in _groupByColumns)
         {
             var origCol = _child.Schema[grp];
-            outCols.Add(new ColumnDescriptor(grp, origCol.Type, isNullable: origCol.IsNullable, ordinal: ord++));
+            outCols.Add(new ColumnDescriptor(grp, origCol.Type, isNullable: origCol.IsNullable, ordinal: ord++, vectorDimension: origCol.VectorDimension));
         }
 
         foreach (var agg in _aggregates)
         {
-            DataType aggType = agg.Type switch
-            {
-                AggregateType.Count => DataType.Int64,
-                AggregateType.Avg => DataType.Float64,
-                _ => agg.ArgumentColumn != null ? _child.Schema[agg.ArgumentColumn].Type : DataType.Int64
-            };
+            DataType aggType = ResultType(agg.Type, agg.ArgumentColumn != null
+                ? _child.Schema[agg.ArgumentColumn].Type : DataType.Int64);
 
             outCols.Add(new ColumnDescriptor(agg.OutputColumnName, aggType, isNullable: true, ordinal: ord++));
         }
 
         Schema = new TableSchema("aggregated", outCols);
     }
+
+    public static DataType ResultType(AggregateType type, DataType argumentType) => type switch
+    {
+        AggregateType.Count => DataType.Int64,
+        AggregateType.Avg => DataType.Float64,
+        AggregateType.Sum when argumentType is DataType.Int8 or DataType.Int16 or DataType.Int32 or DataType.Int64 => DataType.Int64,
+        _ => argumentType
+    };
 
     protected override void OnOpen()
     {

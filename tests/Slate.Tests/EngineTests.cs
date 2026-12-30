@@ -111,4 +111,25 @@ public sealed class EngineTests
         Assert.Equal(9007199254740994L, result.Rows[0][0].AsInt64());
     }
 
+
+    [Fact]
+    public void SlateDatabase_GroupedAnalyticsRejectsUnsupportedOrAmbiguousQueries()
+    {
+        using var db = new SlateDatabase();
+        db.Execute("CREATE TABLE counts (id INT PRIMARY KEY, kind STRING, value BIGINT);");
+        foreach (string sql in new[] {
+            "SELECT kind, COUNT(*) AS n FROM counts;",
+            "SELECT COUNT(missing) AS n FROM counts;",
+            "SELECT SUM(*) AS n FROM counts;",
+            "SELECT COUNT() AS n FROM counts;",
+            "SELECT SUM(kind) AS n FROM counts;",
+            "SELECT COUNT(*) AS n FROM counts ORDER BY value;",
+            "SELECT COUNT(*) AS n FROM counts WHERE COUNT(*) > 0;",
+            "SELECT COUNT(*) + 1 AS n FROM counts;"
+        })
+            Assert.Throws<Slate.Core.Query.SemanticException>(() => db.Execute(sql));
+        db.Execute("INSERT INTO counts VALUES (1, 'x', 9223372036854775807), (2, 'x', 1);");
+        Assert.Throws<OverflowException>(() => db.Execute("SELECT SUM(value) AS n FROM counts;"));
+    }
+
 }
