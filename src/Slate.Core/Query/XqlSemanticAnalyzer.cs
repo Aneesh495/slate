@@ -152,6 +152,13 @@ public sealed class XqlSemanticAnalyzer
                 var exprType = InferAndValidateType(row[i], meta, result);
                 var colType = targetColumns[i].Type;
 
+                if (exprType == DataType.Null)
+                {
+                    if (!targetColumns[i].IsNullable || targetColumns[i].Ordinal == meta.Schema.PrimaryKeyOrdinal)
+                        throw new SemanticException($"Column '{targetColumns[i].Name}' cannot be null.");
+                    continue;
+                }
+
                 if (!AreTypesCompatible(colType, exprType))
                 {
                     throw new SemanticException($"Type mismatch on column '{targetColumns[i].Name}': cannot assign '{exprType}' to '{colType}'.");

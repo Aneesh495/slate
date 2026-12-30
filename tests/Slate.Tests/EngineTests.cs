@@ -128,6 +128,9 @@ public sealed class EngineTests
             "SELECT COUNT(*) + 1 AS n FROM counts;"
         })
             Assert.Throws<Slate.Core.Query.SemanticException>(() => db.Execute(sql));
+        Assert.Throws<Slate.Core.Query.SemanticException>(() => db.Execute("INSERT INTO counts VALUES (NULL, 'x', 1);"));
+        db.Execute("CREATE TABLE required (id INT PRIMARY KEY, value BIGINT NOT NULL);");
+        Assert.Throws<Slate.Core.Query.SemanticException>(() => db.Execute("INSERT INTO required VALUES (1, NULL);"));
         db.Execute("INSERT INTO counts VALUES (1, 'x', 9223372036854775807), (2, 'x', 1);");
         Assert.Throws<OverflowException>(() => db.Execute("SELECT SUM(value) AS n FROM counts;"));
     }
