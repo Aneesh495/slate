@@ -172,4 +172,41 @@ public sealed class AggregateTests
         Assert.NotNull(result);
         Assert.Equal(3.75f, result.GetValue(0, 0).AsFloat32());
     }
+
+    [Fact]
+    public void AggregateOperator_CompositeGroupKeysKeepSecondColumnAndNullSeparate()
+    {
+        var schema = new TableSchema("observations", new[] {
+            new ColumnDescriptor("region", DataType.String, isNullable: false, ordinal: 0),
+            new ColumnDescriptor("kind", DataType.String, isNullable: true, ordinal: 1)
+        });
+        var regions = new ColumnVector(DataType.String, 6);
+        var kinds = new ColumnVector(DataType.String, 6);
+        foreach (var (region, kind) in new (string, string?)[] {
+            ("north", "a"), ("north", "b"), ("north", null),
+            ("north", "a"), ("south", "a"), ("north", null)
+        }) {
+            regions.AppendString(region);
+            if (kind == null) kinds.AppendNull(); else kinds.AppendString(kind);
+        }
+        using var scan = new TableScanOperator(schema, new[] {new VectorBatch(schema, new[] {regions, kinds}, 6)});
+        using var op = new AggregateOperator(scan, new List<string> {"region", "kind"},
+            new List<AggregateSpec> {new(AggregateType.Count, null, "n")}, batchSize: 2);
+        op.Open(new QueryExecutionContext());
+        var groups = new Dictionary<(string, string?), long>();
+        VectorBatch? batch;
+        while ((batch = op.Next()) != null) {
+            for (int row = 0; row < batch.RowCount; row++) {
+                var kind = batch.GetValue(1, row);
+                groups.Add((batch.GetValue(0, row).AsString(), kind.IsNull ? null : kind.AsString()),
+                    batch.GetValue(2, row).AsInt64());
+            }
+        }
+        Assert.Equal(4, groups.Count);
+        Assert.Equal(2L, groups[("north", "a")]);
+        Assert.Equal(1L, groups[("north", "b")]);
+        Assert.Equal(2L, groups[("north", null)]);
+        Assert.Equal(1L, groups[("south", "a")]);
+    }
+
 }
