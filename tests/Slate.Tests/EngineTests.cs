@@ -72,4 +72,67 @@ public sealed class EngineTests
         var res2 = db.Execute("SELECT id, balance FROM accounts WHERE id = 102;");
         Assert.Empty(res2.Rows);
     }
+
+    [Fact]
+    public void SlateDatabase_GroupedAnalyticsUsesNativeAggregateBeforeOrderingAndLimit()
+    {
+        using var db = new SlateDatabase();
+        db.Execute("CREATE TABLE observations (id INT PRIMARY KEY, region STRING, kind STRING, value BIGINT);");
+        db.Execute("INSERT INTO observations VALUES (1, 'north', 'a', 10), (2, 'north', 'a', 20), (3, 'north', 'b', 100), (4, 'south', 'a', 40), (5, 'south', 'a', NULL), (6, 'south', 'b', 5);");
+        var result = db.Execute("SELECT kind AS category, region, COUNT(*) AS n, COUNT(value) AS present, SUM(value) AS total, AVG(value) AS mean, MIN(value) AS low, MAX(value) AS high FROM observations WHERE id > 1 GROUP BY region, kind ORDER BY total DESC LIMIT 2;");
+        Assert.Equal(2, result.Rows.Count);
+        Assert.Equal(new[] {"category", "region", "n", "present", "total", "mean", "low", "high"},
+            result.Schema.Columns.Select(c => c.Name).ToArray());
+        Assert.Equal("b", result.Rows[0][0].AsString());
+        Assert.Equal("north", result.Rows[0][1].AsString());
+        Assert.Equal(100L, result.Rows[0][4].AsInt64());
+        Assert.Equal("south", result.Rows[1][1].AsString());
+        Assert.Equal(2L, result.Rows[1][2].AsInt64());
+        Assert.Equal(1L, result.Rows[1][3].AsInt64());
+        Assert.Equal(40L, result.Rows[1][4].AsInt64());
+        Assert.Equal(40.0, result.Rows[1][5].AsFloat64());
+        Assert.Equal(40L, result.Rows[1][6].AsInt64());
+        Assert.Equal(40L, result.Rows[1][7].AsInt64());
+        Assert.Contains("LogicalAggregate", result.ExplainPlan);
+        var empty = db.Execute("SELECT COUNT(*) AS n, SUM(value) AS total FROM observations WHERE id > 99;");
+        Assert.Single(empty.Rows);
+        Assert.Equal(0L, empty.Rows[0][0].AsInt64());
+        Assert.True(empty.Rows[0][1].IsNull);
+    }
+
+    [Fact]
+    public void SlateDatabase_GroupedAnalyticsIntegerSumDoesNotRoundLargeIntegers()
+    {
+        using var db = new SlateDatabase();
+        db.Execute("CREATE TABLE counts (id INT PRIMARY KEY, value BIGINT);");
+        db.Execute("INSERT INTO counts VALUES (1, 9007199254740993), (2, 1);");
+        var result = db.Execute("SELECT SUM(value) AS total FROM counts;");
+        Assert.Single(result.Rows);
+        Assert.Equal(9007199254740994L, result.Rows[0][0].AsInt64());
+    }
+
+
+    [Fact]
+    public void SlateDatabase_GroupedAnalyticsRejectsUnsupportedOrAmbiguousQueries()
+    {
+        using var db = new SlateDatabase();
+        db.Execute("CREATE TABLE counts (id INT PRIMARY KEY, kind STRING, value BIGINT);");
+        foreach (string sql in new[] {
+            "SELECT kind, COUNT(*) AS n FROM counts;",
+            "SELECT COUNT(missing) AS n FROM counts;",
+            "SELECT SUM(*) AS n FROM counts;",
+            "SELECT COUNT() AS n FROM counts;",
+            "SELECT SUM(kind) AS n FROM counts;",
+            "SELECT COUNT(*) AS n FROM counts ORDER BY value;",
+            "SELECT COUNT(*) AS n FROM counts WHERE COUNT(*) > 0;",
+            "SELECT COUNT(*) + 1 AS n FROM counts;"
+        })
+            Assert.Throws<Slate.Core.Query.SemanticException>(() => db.Execute(sql));
+        Assert.Throws<Slate.Core.Query.SemanticException>(() => db.Execute("INSERT INTO counts VALUES (NULL, 'x', 1);"));
+        db.Execute("CREATE TABLE required (id INT PRIMARY KEY, value BIGINT NOT NULL);");
+        Assert.Throws<Slate.Core.Query.SemanticException>(() => db.Execute("INSERT INTO required VALUES (1, NULL);"));
+        db.Execute("INSERT INTO counts VALUES (1, 'x', 9223372036854775807), (2, 'x', 1);");
+        Assert.Throws<OverflowException>(() => db.Execute("SELECT SUM(value) AS n FROM counts;"));
+    }
+
 }

@@ -354,6 +354,10 @@ public sealed class SlateDatabase : IDisposable
                 var childProj = BuildPhysicalPlan(proj.Input, readTimestamp);
                 return new ProjectOperator(childProj, proj.Projections, proj.ProjectedSchema);
 
+            case LogicalAggregate aggregate:
+                return new AggregateOperator(BuildPhysicalPlan(aggregate.Input, readTimestamp),
+                    aggregate.GroupColumns, aggregate.Aggregates);
+
             case LogicalSort sort:
                 var childSort = BuildPhysicalPlan(sort.Input, readTimestamp);
                 return new SortOperator(childSort, sort.OrderBy);

@@ -96,10 +96,18 @@ public sealed class XqlSemanticAnalyzer
             }
         }
 
-        // Validate all projections
-        foreach (var proj in select.Projections)
+        bool aggregate = AggregateQueryBinding.Applies(select);
+        if (aggregate)
         {
-            InferAndValidateType(proj.Expression, fromMeta, result);
+            if (fromMeta == null) throw new SemanticException("Aggregate SELECT requires a FROM table.");
+            var binding = AggregateQueryBinding.Bind(select, fromMeta.Schema);
+            for (int i = 0; i < select.Projections.Count; i++)
+                result.InferredTypes[select.Projections[i].Expression] = binding.ProjectionSchema[i].Type;
+        }
+        else
+        {
+            foreach (var proj in select.Projections)
+                InferAndValidateType(proj.Expression, fromMeta, result);
         }
 
         // Validate WHERE predicate
@@ -113,7 +121,7 @@ public sealed class XqlSemanticAnalyzer
         }
 
         // Validate ORDER BY
-        if (select.OrderBy != null)
+        if (!aggregate && select.OrderBy != null)
         {
             foreach (var order in select.OrderBy)
             {
@@ -143,6 +151,13 @@ public sealed class XqlSemanticAnalyzer
             {
                 var exprType = InferAndValidateType(row[i], meta, result);
                 var colType = targetColumns[i].Type;
+
+                if (exprType == DataType.Null)
+                {
+                    if (!targetColumns[i].IsNullable || targetColumns[i].Ordinal == meta.Schema.PrimaryKeyOrdinal)
+                        throw new SemanticException($"Column '{targetColumns[i].Name}' cannot be null.");
+                    continue;
+                }
 
                 if (!AreTypesCompatible(colType, exprType))
                 {

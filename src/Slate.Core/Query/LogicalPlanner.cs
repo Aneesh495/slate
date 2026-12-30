@@ -1,4 +1,5 @@
 using Slate.Core.Catalog;
+using Slate.Core.Execution;
 using Slate.Core.Primitives;
 
 namespace Slate.Core.Query;
@@ -53,6 +54,21 @@ public sealed record LogicalProject(
     {
         string pad = new string(' ', indent * 2);
         return $"{pad}LogicalProject(Count={Projections.Count})\n{Input.Explain(indent + 1)}";
+    }
+}
+
+public sealed record LogicalAggregate(
+    LogicalPlanNode Input,
+    List<string> GroupColumns,
+    List<AggregateSpec> Aggregates,
+    TableSchema AggregatedSchema) : LogicalPlanNode
+{
+    public override IReadOnlyList<LogicalPlanNode> Children => new[] { Input };
+    public override TableSchema OutputSchema => AggregatedSchema;
+    public override string Explain(int indent = 0)
+    {
+        string pad = new string(' ', indent * 2);
+        return $"{pad}LogicalAggregate(Groups=[{string.Join(", ", GroupColumns)}], Aggregates={Aggregates.Count})\n{Input.Explain(indent + 1)}";
     }
 }
 
@@ -158,6 +174,18 @@ public sealed class LogicalPlanner
             current = new LogicalFilter(current, select.Where);
         }
 
+        if (AggregateQueryBinding.Applies(select))
+        {
+            var binding = AggregateQueryBinding.Bind(select, meta.Schema);
+            current = new LogicalAggregate(current, binding.Groups, binding.Aggregates, binding.AggregateSchema);
+            current = new LogicalProject(current, binding.Projection, binding.ProjectionSchema);
+            if (select.OrderBy is { Count: > 0 })
+                current = new LogicalSort(current, select.OrderBy);
+            if (select.Limit.HasValue)
+                current = new LogicalLimit(current, select.Limit.Value);
+            return current;
+        }
+
         // 2. Vector KNN or Sort + Limit
         bool isVectorKnn = false;
         if (select.OrderBy != null && select.OrderBy.Count == 1 && select.Limit.HasValue)
@@ -229,6 +257,9 @@ public sealed class LogicalPlanner
             var optInput = PushdownPredicates(proj.Input);
             return proj with { Input = optInput };
         }
+
+        if (node is LogicalAggregate aggregate)
+            return aggregate with { Input = PushdownPredicates(aggregate.Input) };
 
         if (node is LogicalFilter filter && filter.Input is LogicalScan scan)
         {
