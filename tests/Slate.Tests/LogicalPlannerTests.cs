@@ -74,4 +74,20 @@ public sealed class LogicalPlannerTests
         Assert.Contains("LogicalVectorKnn", explain);
         Assert.Contains("LogicalScan", explain);
     }
+
+    [Fact]
+    public void LogicalPlanner_CompoundAndUnaryPredicatesRemainExplicitFilters()
+    {
+        var planner = new LogicalPlanner(CreateCatalog());
+        foreach (string sql in new[] {
+            "SELECT id FROM documents WHERE id > 0 AND title = 'example';",
+            "SELECT id FROM documents WHERE id > 9 OR id = 1;",
+            "SELECT id FROM documents WHERE title IS NULL;"
+        })
+        {
+            var project = Assert.IsType<LogicalProject>(planner.Plan(XqlParser.Parse(sql)));
+            var filter = Assert.IsType<LogicalFilter>(project.Input);
+            Assert.Null(Assert.IsType<LogicalScan>(filter.Input).PushedPredicate);
+        }
+    }
 }

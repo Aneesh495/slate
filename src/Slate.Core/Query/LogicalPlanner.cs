@@ -261,7 +261,8 @@ public sealed class LogicalPlanner
         if (node is LogicalAggregate aggregate)
             return aggregate with { Input = PushdownPredicates(aggregate.Input) };
 
-        if (node is LogicalFilter filter && filter.Input is LogicalScan scan)
+        if (node is LogicalFilter filter && filter.Input is LogicalScan scan &&
+            TableScanOperator.SupportsPushedPredicate(filter.Predicate))
         {
             // Push filter directly into scan
             return new LogicalScan(scan.TableName, scan.Schema, scan.ProjectedColumns, filter.Predicate);

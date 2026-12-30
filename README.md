@@ -159,6 +159,8 @@ FROM documents
 GROUP BY category;
 ```
 
+For a reproducible local grouped query batch with machine-readable full-width results, see [installed batch analytics](docs/grouped-batch.md).
+
 ### 2. C# / .NET API
 ```csharp
 using Slate.Engine.Kernel;

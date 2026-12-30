@@ -104,4 +104,25 @@ public sealed class XqlParserTests
         Assert.Equal("users", deleteStmt.TableName);
         Assert.NotNull(deleteStmt.Where);
     }
+
+    [Theory]
+    [InlineData("SELECT tag, COUNT(*) FROM docs GROUP BY tag; SELECT id FROM docs;")]
+    [InlineData("SELECT tag FROM docs GROUP BY tag HAVING COUNT(*) > 2;")]
+    [InlineData("INSERT INTO docs VALUES (1, 'ok'); SELECT id FROM docs;")]
+    [InlineData("CREATE TABLE docs (id INT PRIMARY KEY); SELECT id FROM docs;")]
+    [InlineData("BEGIN TRANSACTION; COMMIT;")]
+    [InlineData("EXPLAIN SELECT id FROM docs; SELECT tag FROM docs;")]
+    public void SingleStatementRejectsUnconsumedTokens(string sql)
+    {
+        Assert.Throws<XqlParseException>(() => XqlParser.Parse(sql));
+    }
+
+    [Theory]
+    [InlineData("SELECT id FROM docs")]
+    [InlineData("SELECT id FROM docs; -- a comment")]
+    [InlineData("SELECT id FROM docs WHERE tag = 'a;b';")]
+    public void SingleStatementAcceptsOptionalTerminatorAndQuotedSemicolon(string sql)
+    {
+        Assert.IsType<SelectStatement>(XqlParser.Parse(sql));
+    }
 }

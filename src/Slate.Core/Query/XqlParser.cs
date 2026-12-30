@@ -35,7 +35,9 @@ public sealed class XqlParser
         var lexer = new XqlLexer(sql);
         var tokens = lexer.Tokenize();
         var parser = new XqlParser(tokens);
-        return parser.ParseStatement();
+        var statement = parser.ParseStatement();
+        parser.Consume(TokenType.Eof);
+        return statement;
     }
 
     public StatementNode ParseStatement()

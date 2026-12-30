@@ -135,4 +135,20 @@ public sealed class EngineTests
         Assert.Throws<OverflowException>(() => db.Execute("SELECT SUM(value) AS n FROM counts;"));
     }
 
+
+    [Fact]
+    public void SlateDatabase_GroupedFilterDoesNotDropCompoundOrUnaryPredicates()
+    {
+        using var db = new SlateDatabase();
+        db.Execute("CREATE TABLE observations (id INT PRIMARY KEY, kind STRING, value BIGINT);");
+        db.Execute("INSERT INTO observations VALUES (1, 'a', 10), (2, 'a', NULL), (3, 'b', 90), (4, 'b', 30);");
+        var filtered = db.Execute("SELECT COUNT(*) AS n, SUM(value) AS total FROM observations WHERE kind = 'a' AND id > 0;");
+        Assert.Equal(2L, filtered.Rows[0][0].AsInt64());
+        Assert.Equal(10L, filtered.Rows[0][1].AsInt64());
+        Assert.Contains("LogicalFilter", filtered.ExplainPlan);
+        var any = db.Execute("SELECT COUNT(*) AS n FROM observations WHERE id = 1 OR id = 4;");
+        Assert.Equal(2L, any.Rows[0][0].AsInt64());
+        var missing = db.Execute("SELECT COUNT(*) AS n FROM observations WHERE value IS NULL;");
+        Assert.Equal(1L, missing.Rows[0][0].AsInt64());
+    }
 }
