@@ -179,4 +179,32 @@ public sealed class SortMergeTests
         Assert.Equal(expected, rows);
     }
 
+    [Fact]
+    public void SortOperator_BooleanColumn_MaterializesTypedValues()
+    {
+        var schema = new TableSchema("flags", new[]
+        {
+            new ColumnDescriptor("flag", DataType.Boolean, isNullable: true, ordinal: 0)
+        });
+        var flags = new ColumnVector(DataType.Boolean, 3);
+        flags.AppendInt64(1);
+        flags.AppendNull();
+        flags.AppendInt64(0);
+        var batch = new VectorBatch(schema, new[] { flags }, 3);
+
+        using var scan = new TableScanOperator(schema, new[] { batch });
+        using var sorted = new SortOperator(scan, new List<OrderByClause>
+        {
+            new OrderByClause(new ColumnReferenceExpression(null, "flag"), Ascending: true)
+        });
+        sorted.Open(new QueryExecutionContext());
+        var output = sorted.Next();
+        Assert.NotNull(output);
+        Assert.Equal(3, output.RowCount);
+        Assert.True(output.GetValue(0, 0).IsNull);
+        Assert.False(output.GetValue(0, 1).AsBoolean());
+        Assert.True(output.GetValue(0, 2).AsBoolean());
+        Assert.Null(sorted.Next());
+    }
+
 }
